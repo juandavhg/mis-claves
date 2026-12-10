@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f5d5e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mis Claves">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Mis Claves</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #f4f1ea; --card: #ffffff; --ink: #1d2626; --muted: #5b6a6a;
+    --brand: #0f5d5e; --brand-2: #e9f2f1; --line: #d9d4c8;
+    --danger: #a3261d; --ok: #1f7a3a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font: 19px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 18px 16px 120px; }
+  h1 { font-size: 28px; margin: 6px 0 4px; }
+  h2 { font-size: 23px; margin: 0 0 14px; }
+  p { margin: 0 0 14px; }
+  .muted { color: var(--muted); font-size: 17px; }
+  .hidden { display: none !important; }
+  .logo { display: flex; align-items: center; gap: 12px; margin: 18px 0 22px; }
+  .logo img { width: 56px; height: 56px; border-radius: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  input, textarea {
+    width: 100%; font: inherit; color: inherit; background: #fff;
+    border: 2px solid var(--line); border-radius: 12px; padding: 13px 14px;
+  }
+  textarea { min-height: 90px; resize: vertical; }
+  input:focus, textarea:focus { outline: none; border-color: var(--brand); }
+  .pw-row { display: flex; gap: 8px; }
+  .pw-row input { flex: 1; min-width: 0; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 12px; cursor: pointer;
+    padding: 14px 18px; background: var(--brand); color: #fff; min-height: 52px;
+  }
+  button.secondary { background: var(--brand-2); color: var(--brand); }
+  button.ghost { background: transparent; color: var(--brand); border: 2px solid var(--line); }
+  button.danger { background: #fbeceb; color: var(--danger); }
+  button.block { width: 100%; margin-top: 18px; }
+  button.small { min-height: 44px; padding: 10px 14px; font-size: 17px; }
+  button:active { transform: scale(.98); }
+  .msg { margin-top: 12px; font-weight: 600; }
+  .msg.err { color: var(--danger); }
+  .msg.ok { color: var(--ok); }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 14px; }
+  .topbar h1 { margin: 0; }
+  .search { position: sticky; top: 0; background: var(--bg); padding: 6px 0 10px; z-index: 2; }
+  .entry { display: block; width: 100%; text-align: left; background: var(--card); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; font-weight: 400; }
+  .entry .name { font-weight: 700; font-size: 20px; }
+  .entry .user { color: var(--muted); font-size: 17px; word-break: break-all; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+  .fab { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom));
+    box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 16px 26px; font-size: 20px; border-radius: 30px; }
+  .field { border-top: 1px solid var(--line); padding: 14px 0; }
+  .field:first-of-type { border-top: 0; padding-top: 0; }
+  .field .k { color: var(--muted); font-size: 16px; }
+  .field .v { font-size: 21px; word-break: break-all; margin: 2px 0 8px; white-space: pre-wrap; }
+  .field .v.secret { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .5px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: #1d2626; color: #fff;
+    padding: 12px 20px; border-radius: 24px; font-weight: 600; z-index: 9; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .warn { background: #fff6e0; border: 1px solid #ecd9a6; border-radius: 12px; padding: 12px 14px; font-size: 17px; }
+  .hint-box { background: var(--brand-2); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+  .menu-item { display: block; width: 100%; text-align: left; margin-bottom: 10px; }
+  .back { background: transparent; color: var(--brand); padding: 8px 0; min-height: 44px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ CREAR (primera vez) ============ -->
+  <section id="v-setup" class="hidden">
+    <div class="logo"><img src="icon-192.png" alt=""><div><h1>Mis Claves</h1><div class="muted">Sus contraseñas, guardadas solo en este celular</div></div></div>
+    <div class="card">
+      <h2>Bienvenida</h2>
+      <p>Invente <b>una sola clave maestra</b>. Con ella va a abrir esta aplicación. Debe ser fácil de recordar para usted y difícil de adivinar para otros.</p>
+      <div class="warn">⚠️ Si olvida la clave maestra <b>nadie</b> puede recuperar las contraseñas, ni siquiera quien hizo la app. Escríbala en un papel y guárdelo en un lugar seguro de la casa.</div>
+      <label for="s-pw1">Clave maestra (mínimo 6 caracteres)</label>
+      <div class="pw-row"><input id="s-pw1" type="password" autocomplete="new-password"><button class="secondary small" data-toggle="s-pw1">Ver</button></div>
+      <label for="s-pw2">Escríbala otra vez</label>
+      <input id="s-pw2" type="password" autocomplete="new-password">
+      <label for="s-hint">Pista para recordarla (opcional)</label>
+      <input id="s-hint" type="text" placeholder="Ej.: el nombre del perro + el año">
+      <div class="muted" style="margin-top:6px">La pista la puede ver cualquiera. No escriba la clave en la pista.</div>
+      <button id="s-go" class="block">Crear mi caja de claves</button>
+      <div id="s-msg" class="msg err"></div>
+    </div>
+  </section>
+
+  <!-- ============ DESBLOQUEAR ============ -->
+  <section id="v-lock" class="hidden">
+    <div class="logo"><img src="icon-192.png" alt=""><div><h1>Mis Claves</h1><div class="muted">Escriba su clave maestra para entrar</div></div></div>
+    <div class="card">
+      <label for="l-pw">Clave maestra</label>
+      <div class="pw-row"><input id="l-pw" type="password" autocomplete="current-password"><button class="secondary small" data-toggle="l-pw">Ver</button></div>
+      <button id="l-go" class="block">Abrir</button>
+      <div id="l-msg" class="msg err"></div>
+      <button id="l-hint-btn" class="ghost small" style="margin-top:14px">Ver mi pista</button>
+      <div id="l-hint" class="hint-box hidden"></div>
+    </div>
+    <p class="muted" style="text-align:center">¿Tiene una copia de seguridad de otro celular?<br><button id="l-import" class="back">Recuperar desde una copia</button></p>
+  </section>
+
+  <!-- ============ LISTA ============ -->
+  <section id="v-list" class="hidden">
+    <div class="topbar">
+      <h1>Mis Claves</h1>
+      <div class="btns"><button id="btn-menu" class="secondary small">Opciones</button><button id="btn-lock" class="ghost small">🔒 Cerrar</button></div>
+    </div>
+    <div class="search"><input id="q" type="search" placeholder="🔎 Buscar (ej.: banco, correo, Netflix)" autocomplete="off"></div>
+    <div id="list"></div>
+    <button id="btn-add" class="fab">＋ Agregar clave</button>
+  </section>
+
+  <!-- ============ VER ============ -->
+  <section id="v-view" class="hidden">
+    <button class="back" data-go="list">‹ Volver</button>
+    <div class="card">
+      <h2 id="d-name"></h2>
+      <div class="field" id="d-user-f"><div class="k">Usuario o correo</div><div class="v" id="d-user"></div>
+        <div class="btns"><button class="secondary small" id="d-copy-user">Copiar usuario</button></div></div>
+      <div class="field"><div class="k">Contraseña</div><div class="v secret" id="d-pass">••••••••</div>
+        <div class="btns"><button class="secondary small" id="d-show">Mostrar</button><button class="small" id="d-copy-pass">Copiar contraseña</button></div></div>
+      <div class="field" id="d-notes-f"><div class="k">Notas</div><div class="v" id="d-notes" style="font-size:18px"></div></div>
+      <div class="muted" id="d-date" style="font-size:15px"></div>
+    </div>
+    <div class="btns"><button class="secondary" id="d-edit" style="flex:1">✏️ Cambiar</button><button class="danger" id="d-del" style="flex:1">🗑️ Borrar</button></div>
+  </section>
+
+  <!-- ============ EDITAR ============ -->
+  <section id="v-edit" class="hidden">
+    <button class="back" id="e-back">‹ Volver</button>
+    <div class="card">
+      <h2 id="e-title">Nueva clave</h2>
+      <label for="e-name">¿De qué es? *</label>
+      <input id="e-name" type="text" placeholder="Ej.: Bancolombia, Facebook, Correo" autocomplete="off">
+      <label for="e-user">Usuario, correo o cédula</label>
+      <input id="e-user" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label for="e-pass">Contraseña *</label>
+      <div class="pw-row"><input id="e-pass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="secondary small" data-toggle="e-pass">Ver</button></div>
+      <button id="e-gen" class="ghost small" style="margin-top:8px">🎲 Inventarme una contraseña segura</button>
+      <label for="e-notes">Notas (opcional)</label>
+      <textarea id="e-notes" placeholder="Ej.: preguntas de seguridad, PIN de la tarjeta, número de cliente"></textarea>
+      <button id="e-save" class="block">Guardar</button>
+      <div id="e-msg" class="msg err"></div>
+    </div>
+  </section>
+
+  <!-- ============ OPCIONES ============ -->
+  <section id="v-menu" class="hidden">
+    <button class="back" data-go="list">‹ Volver</button>
+    <h2>Opciones</h2>
+    <div class="card">
+      <p><b>Copia de seguridad</b></p>
+      <p class="muted">Si el celular se pierde, se daña o se borra la app, las claves se pierden. Haga una copia de vez en cuando y guárdela en otro lado (correo propio, computador, memoria). La copia va cifrada: solo se abre con su clave maestra.</p>
+      <button id="m-export" class="menu-item">💾 Hacer copia de seguridad</button>
+      <button id="m-import" class="menu-item secondary">📂 Recuperar desde una copia</button>
+      <div id="m-last" class="muted" style="font-size:15px"></div>
+    </div>
+    <div class="card">
+      <p><b>Clave maestra</b></p>
+      <button id="m-change" class="menu-item secondary">🔑 Cambiar clave maestra</button>
+    </div>
+    <div class="card">
+      <p><b>Cierre automático</b></p>
+      <p class="muted">La app se cierra sola si no la usa por 5 minutos, o si sale de ella por más de 2 minutos.</p>
+    </div>
+  </section>
+
+  <!-- ============ CAMBIAR CLAVE MAESTRA ============ -->
+  <section id="v-change" class="hidden">
+    <button class="back" data-go="menu">‹ Volver</button>
+    <div class="card">
+      <h2>Cambiar clave maestra</h2>
+      <label for="c-old">Clave maestra actual</label>
+      <input id="c-old" type="password" autocomplete="current-password">
+      <label for="c-new1">Clave maestra nueva</label>
+      <div class="pw-row"><input id="c-new1" type="password" autocomplete="new-password"><button class="secondary small" data-toggle="c-new1">Ver</button></div>
+      <label for="c-new2">Escriba la nueva otra vez</label>
+      <input id="c-new2" type="password" autocomplete="new-password">
+      <label for="c-hint">Pista nueva (opcional)</label>
+      <input id="c-hint" type="text">
+      <button id="c-go" class="block">Cambiar</button>
+      <div id="c-msg" class="msg err"></div>
+    </div>
+  </section>
+
+  <!-- ============ RECUPERAR COPIA ============ -->
+  <section id="v-import" class="hidden">
+    <button class="back" id="i-back">‹ Volver</button>
+    <div class="card">
+      <h2>Recuperar desde una copia</h2>
+      <p class="muted">Elija el archivo de copia (se llama <i>mis-claves-copia-…</i>) y escriba la clave maestra que tenía cuando hizo esa copia.</p>
+      <label for="i-file">Archivo de copia</label>
+      <input id="i-file" type="file" accept=".json,application/json,text/plain">
+      <label for="i-pw">Clave maestra de esa copia</label>
+      <input id="i-pw" type="password" autocomplete="off">
+      <div class="warn" style="margin-top:14px">Las claves que tiene ahora en esta app se reemplazan por las de la copia, y la clave maestra pasa a ser la de la copia.</div>
+      <button id="i-go" class="block">Recuperar</button>
+      <div id="i-msg" class="msg err"></div>
+    </div>
+  </section>
+
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+'use strict';
+/* =========================================================================
+   Mis Claves — gestor de contraseñas 100 % local.
+   - Nada sale del teléfono: no hay servidor, ni nube, ni conexión a internet
+     (la política CSP bloquea cualquier conexión: connect-src 'none').
+   - Los datos se guardan cifrados en el almacenamiento del navegador:
+     clave maestra → PBKDF2-SHA256 (600 000 iteraciones) → AES-GCM 256 bits.
+   ========================================================================= */
+const STORE_KEY = 'misclaves.boveda.v1';
+const BACKUP_KEY = 'misclaves.ultimaCopia';
+const ITER = 600000;
+const IDLE_MS = 5 * 60 * 1000;      // 5 min sin tocar nada
+const HIDDEN_MS = 2 * 60 * 1000;    // 2 min fuera de la app
+
+let key = null;        // CryptoKey en memoria mientras está abierta
+let vault = null;      // { entries: [...] }
+let current = null;    // id de la clave que se está viendo/editando
+let editingFrom = 'list';
+let importFrom = 'lock';
+
+const $ = (id) => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+/* ---------------- Cifrado ---------------- */
+async function deriveKey(password, salt, iter) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function sealWith(k, salt, iter, hint, data) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode(JSON.stringify(data)));
+  return { app: 'MisClaves', v: 1, kdf: 'PBKDF2-SHA256', iter, salt: b64(salt), iv: b64(iv), ct: b64(ct), hint: hint || '' };
+}
+async function openBlob(blob, password) {
+  const k = await deriveKey(password, unb64(blob.salt), blob.iter);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, k, unb64(blob.ct));
+  return { k, data: JSON.parse(dec.decode(pt)) };
+}
+function readBlob() { try { return JSON.parse(localStorage.getItem(STORE_KEY)); } catch { return null; } }
+async function persist() {
+  const old = readBlob();
+  const blob = await sealWith(key, unb64(old.salt), old.iter, old.hint, vault);
+  localStorage.setItem(STORE_KEY, JSON.stringify(blob));
+}
+
+/* ---------------- Navegación ---------------- */
+const VIEWS = ['setup', 'lock', 'list', 'view', 'edit', 'menu', 'change', 'import'];
+function show(v) {
+  VIEWS.forEach(n => $('v-' + n).classList.toggle('hidden', n !== v));
+  window.scrollTo(0, 0);
+  if (v === 'list') renderList();
+  if (v === 'menu') renderMenu();
+}
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
+document.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', (e) => {
+  e.preventDefault();
+  const inp = $(b.dataset.toggle);
+  const showIt = inp.type === 'password';
+  inp.type = showIt ? 'text' : 'password';
+  b.textContent = showIt ? 'Ocultar' : 'Ver';
+}));
+function toast(t) {
+  const el = $('toast'); el.textContent = t; el.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 1800);
+}
+function busy(btn, on, text) {
+  if (on) { btn.dataset.txt = btn.textContent; btn.textContent = text || 'Un momento…'; btn.disabled = true; }
+  else { btn.textContent = btn.dataset.txt; btn.disabled = false; }
+}
+const onEnter = (input, btn) => input.addEventListener('keydown', e => { if (e.key === 'Enter') btn.click(); });
+
+/* ---------------- Crear ---------------- */
+$('s-go').addEventListener('click', async () => {
+  const p1 = $('s-pw1').value, p2 = $('s-pw2').value, msg = $('s-msg');
+  msg.textContent = '';
+  if (p1.length < 6) return msg.textContent = 'La clave maestra debe tener al menos 6 caracteres.';
+  if (p1 !== p2) return msg.textContent = 'Las dos claves no son iguales. Escríbalas otra vez.';
+  if ($('s-hint').value && $('s-hint').value.toLowerCase().includes(p1.toLowerCase()))
+    return msg.textContent = 'La pista no puede contener la clave maestra.';
+  busy($('s-go'), true, 'Creando…');
+  try {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    key = await deriveKey(p1, salt, ITER);
+    vault = { entries: [] };
+    localStorage.setItem(STORE_KEY, JSON.stringify(await sealWith(key, salt, ITER, $('s-hint').value.trim(), vault)));
+    $('s-pw1').value = $('s-pw2').value = '';
+    askPersistent();
+    show('list'); toast('¡Lista! Ya puede guardar sus claves');
+  } catch (e) { msg.textContent = 'No se pudo crear: ' + e.message; }
+  finally { busy($('s-go'), false); }
+});
+onEnter($('s-pw2'), $('s-go'));
+
+/* ---------------- Desbloquear ---------------- */
+$('l-go').addEventListener('click', async () => {
+  const msg = $('l-msg'); msg.textContent = '';
+  const pw = $('l-pw').value; if (!pw) return msg.textContent = 'Escriba su clave maestra.';
+  busy($('l-go'), true, 'Abriendo…');
+  try {
+    const r = await openBlob(readBlob(), pw);
+    key = r.k; vault = r.data; $('l-pw').value = '';
+    $('q').value = ''; show('list'); askPersistent();
+  } catch { msg.textContent = 'Clave incorrecta. Intente de nuevo.'; }
+  finally { busy($('l-go'), false); }
+});
+onEnter($('l-pw'), $('l-go'));
+$('l-hint-btn').addEventListener('click', () => {
+  const h = (readBlob() || {}).hint;
+  const box = $('l-hint'); box.textContent = h ? 'Su pista: ' + h : 'No guardó ninguna pista.';
+  box.classList.toggle('hidden');
+});
+function lock() {
+  key = null; vault = null; current = null;
+  ['e-name', 'e-user', 'e-pass', 'e-notes', 'c-old', 'c-new1', 'c-new2', 'i-pw'].forEach(i => $(i).value = '');
+  $('l-hint').classList.add('hidden'); $('l-msg').textContent = '';
+  show(readBlob() ? 'lock' : 'setup');
+}
+$('btn-lock').addEventListener('click', lock);
+
+/* ---------------- Lista ---------------- */
+const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function renderList() {
+  const q = norm($('q').value.trim());
+  const box = $('list'); box.replaceChildren();
+  const items = vault.entries
+    .filter(e => !q || norm(e.name + ' ' + e.user + ' ' + e.notes).includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
+  if (!vault.entries.length) {
+    box.innerHTML = '<div class="empty">Todavía no hay claves guardadas.<br>Toque <b>＋ Agregar clave</b> para guardar la primera.</div>';
+    return;
+  }
+  if (!items.length) { box.innerHTML = '<div class="empty">No encontré nada con esa búsqueda.</div>'; return; }
+  for (const e of items) {
+    const b = document.createElement('button'); b.className = 'entry';
+    const n = document.createElement('div'); n.className = 'name'; n.textContent = e.name;
+    b.append(n);
+    if (e.user) { const u = document.createElement('div'); u.className = 'user'; u.textContent = e.user; b.append(u); }
+    b.addEventListener('click', () => openEntry(e.id));
+    box.append(b);
+  }
+}
+$('q').addEventListener('input', renderList);
+$('btn-add').addEventListener('click', () => openEdit(null, 'list'));
+$('btn-menu').addEventListener('click', () => show('menu'));
+
+/* ---------------- Ver ---------------- */
+const find = (id) => vault.entries.find(e => e.id === id);
+function openEntry(id) {
+  const e = find(id); if (!e) return show('list');
+  current = id;
+  $('d-name').textContent = e.name;
+  $('d-user').textContent = e.user; $('d-user-f').classList.toggle('hidden', !e.user);
+  $('d-pass').textContent = '••••••••'; $('d-show').textContent = 'Mostrar';
+  $('d-notes').textContent = e.notes; $('d-notes-f').classList.toggle('hidden', !e.notes);
+  $('d-date').textContent = 'Última vez cambiada: ' + new Date(e.updated).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+  show('view');
+}
+$('d-show').addEventListener('click', () => {
+  const e = find(current); const hidden = $('d-show').textContent === 'Mostrar';
+  $('d-pass').textContent = hidden ? e.pass : '••••••••';
+  $('d-show').textContent = hidden ? 'Ocultar' : 'Mostrar';
+});
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(what + ' copiado ✔'); }
+  catch {
+    const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select();
+    try { document.execCommand('copy'); toast(what + ' copiado ✔'); } catch { toast('No se pudo copiar'); }
+    t.remove();
+  }
+}
+$('d-copy-user').addEventListener('click', () => copy(find(current).user, 'Usuario'));
+$('d-copy-pass').addEventListener('click', () => copy(find(current).pass, 'Contraseña'));
+$('d-edit').addEventListener('click', () => openEdit(current, 'view'));
+$('d-del').addEventListener('click', async () => {
+  const e = find(current);
+  if (!confirm('¿Seguro que quiere borrar la clave de "' + e.name + '"? No se puede deshacer.')) return;
+  vault.entries = vault.entries.filter(x => x.id !== current);
+  await persist(); show('list'); toast('Clave borrada');
+});
+
+/* ---------------- Editar ---------------- */
+function openEdit(id, from) {
+  current = id; editingFrom = from;
+  const e = id ? find(id) : { name: '', user: '', pass: '', notes: '' };
+  $('e-title').textContent = id ? 'Cambiar clave' : 'Nueva clave';
+  $('e-name').value = e.name; $('e-user').value = e.user; $('e-pass').value = e.pass; $('e-notes').value = e.notes;
+  $('e-pass').type = 'password'; document.querySelector('[data-toggle="e-pass"]').textContent = 'Ver';
+  $('e-msg').textContent = '';
+  show('edit'); if (!id) $('e-name').focus();
+}
+$('e-back').addEventListener('click', () => current && editingFrom === 'view' ? openEntry(current) : show('list'));
+$('e-gen').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  // Sin caracteres que se confunden (0/O, 1/l/I) para que se pueda leer y escribir a mano.
+  const sets = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnpqrstuvwxyz', '23456789', '#$%&*+-=?@'];
+  const all = sets.join(''), pick = (s) => s[crypto.getRandomValues(new Uint32Array(1))[0] % s.length];
+  let p = sets.map(pick);
+  while (p.length < 14) p.push(pick(all));
+  for (let i = p.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [p[i], p[j]] = [p[j], p[i]]; }
+  $('e-pass').value = p.join(''); $('e-pass').type = 'text';
+  document.querySelector('[data-toggle="e-pass"]').textContent = 'Ocultar';
+});
+$('e-save').addEventListener('click', async () => {
+  const name = $('e-name').value.trim(), pass = $('e-pass').value;
+  if (!name) return $('e-msg').textContent = 'Escriba de qué es la clave (ej.: Banco).';
+  if (!pass) return $('e-msg').textContent = 'Escriba la contraseña.';
+  const data = { name, user: $('e-user').value.trim(), pass, notes: $('e-notes').value.trim(), updated: Date.now() };
+  if (current) Object.assign(find(current), data);
+  else { current = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random(); vault.entries.push({ id: current, ...data }); }
+  busy($('e-save'), true, 'Guardando…');
+  try { await persist(); toast('Guardada ✔'); openEntry(current); }
+  catch (e) { $('e-msg').textContent = 'No se pudo guardar: ' + e.message; }
+  finally { busy($('e-save'), false); }
+});
+
+/* ---------------- Opciones ---------------- */
+function renderMenu() {
+  const last = localStorage.getItem(BACKUP_KEY);
+  $('m-last').textContent = last
+    ? 'Última copia: ' + new Date(+last).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
+    : 'Todavía no ha hecho ninguna copia.';
+}
+$('m-export').addEventListener('click', async () => {
+  const blob = readBlob(); // ya está cifrada con la clave maestra
+  const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+  const name = `mis-claves-copia-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  const file = new File([JSON.stringify(blob)], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Copia de Mis Claves' });
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+    localStorage.setItem(BACKUP_KEY, String(Date.now())); renderMenu(); toast('Copia lista ✔');
+  } catch (e) { if (e.name !== 'AbortError') toast('No se pudo hacer la copia'); }
+});
+$('m-import').addEventListener('click', () => { importFrom = 'menu'; show('import'); });
+$('l-import').addEventListener('click', () => { importFrom = 'lock'; show('import'); });
+$('i-back').addEventListener('click', () => importFrom === 'menu' && key ? show('menu') : lock());
+$('i-go').addEventListener('click', async () => {
+  const msg = $('i-msg'); msg.textContent = '';
+  const f = $('i-file').files[0]; if (!f) return msg.textContent = 'Elija el archivo de la copia.';
+  let blob;
+  try { blob = JSON.parse(await f.text()); if (blob.app !== 'MisClaves') throw 0; }
+  catch { return msg.textContent = 'Ese archivo no es una copia de Mis Claves.'; }
+  busy($('i-go'), true, 'Recuperando…');
+  try {
+    const r = await openBlob(blob, $('i-pw').value);
+    if (readBlob() && !confirm('Se van a reemplazar las claves de esta app por las de la copia (' + r.data.entries.length + ' claves). ¿Continuar?')) return;
+    localStorage.setItem(STORE_KEY, JSON.stringify(blob));
+    key = r.k; vault = r.data; $('i-pw').value = ''; $('i-file').value = '';
+    show('list'); toast('Copia recuperada ✔');
+  } catch { msg.textContent = 'La clave maestra no corresponde a esa copia.'; }
+  finally { busy($('i-go'), false); }
+});
+
+/* ---------------- Cambiar clave maestra ---------------- */
+$('m-change').addEventListener('click', () => { $('c-hint').value = (readBlob() || {}).hint || ''; $('c-msg').textContent = ''; show('change'); });
+$('c-go').addEventListener('click', async () => {
+  const msg = $('c-msg'); msg.textContent = '';
+  const n1 = $('c-new1').value, n2 = $('c-new2').value;
+  if (n1.length < 6) return msg.textContent = 'La nueva clave debe tener al menos 6 caracteres.';
+  if (n1 !== n2) return msg.textContent = 'Las dos claves nuevas no son iguales.';
+  if ($('c-hint').value && $('c-hint').value.toLowerCase().includes(n1.toLowerCase()))
+    return msg.textContent = 'La pista no puede contener la clave maestra.';
+  busy($('c-go'), true, 'Cambiando…');
+  try {
+    try { await openBlob(readBlob(), $('c-old').value); } catch { msg.textContent = 'La clave maestra actual no es correcta.'; return; }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const k = await deriveKey(n1, salt, ITER);
+    localStorage.setItem(STORE_KEY, JSON.stringify(await sealWith(k, salt, ITER, $('c-hint').value.trim(), vault)));
+    key = k; ['c-old', 'c-new1', 'c-new2'].forEach(i => $(i).value = '');
+    show('menu'); toast('Clave maestra cambiada ✔');
+    alert('Listo. Recuerde: las copias de seguridad viejas se siguen abriendo con la clave anterior. Haga una copia nueva.');
+  } finally { busy($('c-go'), false); }
+});
+
+/* ---------------- Cierre automático ---------------- */
+let idleT, hiddenAt = 0;
+function resetIdle() { clearTimeout(idleT); if (key) idleT = setTimeout(lock, IDLE_MS); }
+['pointerdown', 'keydown', 'input', 'scroll'].forEach(ev => document.addEventListener(ev, resetIdle, { passive: true }));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (key && hiddenAt && Date.now() - hiddenAt > HIDDEN_MS) lock();
+  else resetIdle();
+});
+
+/* ---------------- Almacenamiento duradero + modo sin internet ---------------- */
+function askPersistent() { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+if (!window.crypto || !crypto.subtle) {
+  document.body.innerHTML = '<div class="wrap"><div class="card"><h2>Abra la app desde el enlace seguro (https)</h2><p>Este navegador no permite el cifrado desde aquí.</p></div></div>';
+} else {
+  lock();
+}
+</script>
+</body>
+</html>
