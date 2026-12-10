@@ -34,13 +34,27 @@ Usa Java 17 y las herramientas de Android de `C:\Users\juand\android-tools` (sin
 > [!warning] No perder `android/firma/misclaves.jks`
 > Es la firma de la app. Si se pierde, para actualizarla habría que desinstalar la vieja, y eso **borra las claves** del celular (salvo que haya copia de seguridad).
 
-## Opción web: instalarla desde un enlace
-La app tiene que abrirse una vez desde un enlace `https` (por ejemplo GitHub Pages). Ese enlace solo entrega el programa: los datos nunca viajan.
+## iPhone: instalarla desde el enlace
+Enlace: **https://juandavhg.github.io/mis-claves/**
 
-**Android (Chrome):** abrir el enlace → menú ⋮ → **Instalar app** (o "Agregar a pantalla principal").
-**iPhone (Safari):** abrir el enlace → botón Compartir → **Agregar a inicio**.
+Apple no deja instalar apps por fuera de la App Store, así que en iPhone se instala desde Safari. El enlace solo entrega el programa: las claves se guardan cifradas en el iPhone y nunca viajan.
 
-Después de eso se abre desde el ícono "Mis Claves", incluso en modo avión.
+1. Abrir el enlace en **Safari** (no en Chrome ni dentro de WhatsApp; si llega por WhatsApp: mantener presionado → Abrir en Safari).
+2. Tocar el botón **Compartir** (cuadrado con flecha hacia arriba).
+3. Bajar y tocar **Agregar a inicio** → **Agregar**. Si aparece "Abrir como app web", dejarlo activado.
+4. Abrir **Mis Claves desde el ícono** de la pantalla de inicio, crear la clave maestra y anotarla en un papel.
+5. Al volver a entrar con la clave maestra, la app pregunta si quiere usar **Face ID**: tocar **Sí, activar Face ID** y mirar el teléfono. iOS va a ofrecer guardar una "llave de acceso" (passkey) de Mis Claves: aceptar, porque es la que permite entrar con Face ID.
+
+Después de eso se abre desde el ícono, incluso en modo avión, y entra con Face ID (o con Touch ID en un iPhone con botón).
+
+> [!warning] Para no perder las claves en iPhone
+> - Usarla **siempre desde el ícono**. Si se abre en Safari normal, es otra caja distinta (vacía), y Safari puede borrar los datos de páginas que no están instaladas.
+> - No borrar el ícono sin antes hacer una copia de seguridad: al borrar el ícono, iOS borra los datos de la app.
+> - Face ID en la app necesita **iOS 18 o más nuevo**. En un iPhone más viejo la opción no aparece y se entra con la clave maestra.
+
+**Seguridad de Face ID aquí:** la clave maestra queda cifrada en el iPhone con un secreto que solo entrega la llave de acceso después de Face ID (extensión PRF de WebAuthn). La llave de acceso se guarda en el Llavero de iCloud, que va cifrado de extremo a extremo; las claves en sí nunca salen del teléfono.
+
+**Android (sin APK):** abrir el enlace en Chrome → menú ⋮ → **Instalar app**. En el APK de Android, la huella la maneja `Bio.java`.
 
 > [!warning] Importante para la tía
 > - Usarla **siempre desde el ícono**, no desde el navegador: en iPhone, Safari puede borrar los datos de páginas que no están instaladas.
