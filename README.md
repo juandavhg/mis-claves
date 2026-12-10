@@ -11,10 +11,30 @@ Gestor de contraseñas sencillo para el celular. **Todo se queda en el teléfono
 | Archivo | Para qué |
 |---|---|
 | `index.html` | Toda la app (pantallas, cifrado, lógica) |
-| `sw.js` | Guarda la app en el teléfono para que abra sin internet |
-| `manifest.webmanifest`, `icon-*.png` | Para instalarla como app con su ícono |
+| `MisClaves.apk` | La app de Android lista para instalar (no se sube a GitHub) |
+| `android/` | La parte Android: `MainActivity.java`, manifiesto, íconos y `build.sh` |
+| `sw.js`, `manifest.webmanifest`, `icon-*.png` | Solo para la versión web (instalar desde un enlace) |
 
-## Cómo instalarla en el celular
+## Opción recomendada: APK de Android (sin internet ni servidor)
+El APK lleva `index.html` adentro y lo muestra en una ventana propia:
+- **No tiene permiso de internet.** Android no le deja conectarse a nada.
+- `allowBackup=false`: Android **no** copia sus datos a Google Drive.
+- Bloquea capturas de pantalla y la vista previa en "apps recientes".
+- La copia de seguridad abre la ventana de Android para elegir dónde guardar el archivo (Descargas, memoria, etc.).
+- **Entrar con huella** (desde la versión 1.1, Android 11 o más nuevo). La clave maestra queda cifrada con una llave del almacén seguro de Android (Keystore), y Android solo deja usar esa llave justo después de una huella válida (`Bio.java`). Si alguien registra una huella nueva en el celular, la llave se invalida y hay que volver a entrar con la clave maestra. El rostro solo sirve en celulares donde Android lo considera biometría "fuerte"; en la mayoría solo funciona la huella. La clave maestra sigue sirviendo siempre.
+
+**Instalarlo:** pasarle `MisClaves.apk` al celular (WhatsApp, cable USB o Bluetooth) → tocar el archivo → si pregunta, permitir "Instalar apps desconocidas" para esa app (WhatsApp, Archivos…) → **Instalar**. Si Play Protect avisa que es una app desconocida: **Más detalles → Instalar de todas formas**. Es normal en apps que no vienen de la Play Store.
+
+**Recompilar** (después de cambiar `index.html`):
+```
+bash android/build.sh
+```
+Usa Java 17 y las herramientas de Android de `C:\Users\juand\android-tools` (sin Android Studio). Para una actualización, sube `VERSION_CODE` (ej.: `VERSION_CODE=2 VERSION_NAME=1.1 bash android/build.sh`) e instala el APK nuevo encima: las claves se conservan.
+
+> [!warning] No perder `android/firma/misclaves.jks`
+> Es la firma de la app. Si se pierde, para actualizarla habría que desinstalar la vieja, y eso **borra las claves** del celular (salvo que haya copia de seguridad).
+
+## Opción web: instalarla desde un enlace
 La app tiene que abrirse una vez desde un enlace `https` (por ejemplo GitHub Pages). Ese enlace solo entrega el programa: los datos nunca viajan.
 
 **Android (Chrome):** abrir el enlace → menú ⋮ → **Instalar app** (o "Agregar a pantalla principal").

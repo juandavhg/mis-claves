@@ -1,0 +1,4 @@
+android/build/
+android/firma/
+MisClaves.apk
+*.idsig

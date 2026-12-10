@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mis Claves">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Mis Claves</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -112,6 +112,7 @@
       <label for="l-pw">Clave maestra</label>
       <div class="pw-row"><input id="l-pw" type="password" autocomplete="current-password"><button class="secondary small" data-toggle="l-pw">Ver</button></div>
       <button id="l-go" class="block">Abrir</button>
+      <button id="l-bio" class="secondary block hidden">👆 Entrar con huella</button>
       <div id="l-msg" class="msg err"></div>
       <button id="l-hint-btn" class="ghost small" style="margin-top:14px">Ver mi pista</button>
       <div id="l-hint" class="hint-box hidden"></div>
@@ -124,6 +125,11 @@
     <div class="topbar">
       <h1>Mis Claves</h1>
       <div class="btns"><button id="btn-menu" class="secondary small">Opciones</button><button id="btn-lock" class="ghost small">🔒 Cerrar</button></div>
+    </div>
+    <div id="bio-offer" class="card hidden">
+      <p id="bio-offer-txt"></p>
+      <div class="btns"><button id="bio-offer-yes" style="flex:1"></button><button id="bio-offer-no" class="ghost">Ahora no</button></div>
+      <div id="bio-offer-msg" class="msg err"></div>
     </div>
     <div class="search"><input id="q" type="search" placeholder="🔎 Buscar (ej.: banco, correo, Netflix)" autocomplete="off"></div>
     <div id="list"></div>
@@ -174,6 +180,17 @@
       <button id="m-export" class="menu-item">💾 Hacer copia de seguridad</button>
       <button id="m-import" class="menu-item secondary">📂 Recuperar desde una copia</button>
       <div id="m-last" class="muted" style="font-size:15px"></div>
+    </div>
+    <div class="card hidden" id="m-bio-card">
+      <p><b id="m-bio-title">Entrar con huella</b></p>
+      <p class="muted" id="m-bio-state"></p>
+      <div id="m-bio-form" class="hidden">
+        <label for="m-bio-pw">Escriba su clave maestra para activarla</label>
+        <input id="m-bio-pw" type="password" autocomplete="off">
+        <button id="m-bio-on" class="block">👆 Activar huella</button>
+      </div>
+      <button id="m-bio-off" class="menu-item secondary hidden">Desactivar huella</button>
+      <div id="m-bio-msg" class="msg"></div>
     </div>
     <div class="card">
       <p><b>Clave maestra</b></p>
@@ -320,17 +337,153 @@ $('s-go').addEventListener('click', async () => {
 onEnter($('s-pw2'), $('s-go'));
 
 /* ---------------- Desbloquear ---------------- */
+async function unlockWith(pw) {
+  const r = await openBlob(readBlob(), pw); // falla si la clave no es correcta
+  key = r.k; vault = r.data; $('l-pw').value = '';
+  $('q').value = ''; show('list'); askPersistent(); resetIdle();
+}
 $('l-go').addEventListener('click', async () => {
   const msg = $('l-msg'); msg.textContent = '';
   const pw = $('l-pw').value; if (!pw) return msg.textContent = 'Escriba su clave maestra.';
   busy($('l-go'), true, 'Abriendo…');
-  try {
-    const r = await openBlob(readBlob(), pw);
-    key = r.k; vault = r.data; $('l-pw').value = '';
-    $('q').value = ''; show('list'); askPersistent();
-  } catch { msg.textContent = 'Clave incorrecta. Intente de nuevo.'; }
+  let ok = false;
+  try { await unlockWith(pw); ok = true; }
+  catch { msg.textContent = 'Clave incorrecta. Intente de nuevo.'; }
   finally { busy($('l-go'), false); }
+  if (ok) offerBio(pw);
 });
+
+/* ---------------- Huella / Face ID ----------------
+   Dos formas, con la misma interfaz (bioAvailable, bioEnabled, bioEnable, bioDisable, bioUnlock):
+   - APK de Android: AndroidApp (Bio.java, llave del Keystore de Android).
+   - iPhone y navegadores: WebBio, con una llave de acceso (passkey) y su extensión PRF.
+     Face ID / Touch ID entrega un secreto de 32 bytes que solo existe tras reconocer a la persona;
+     con él se cifra la clave maestra. Necesita iOS 18 o más nuevo. */
+const BIO_NO = 'misclaves.huellaNo';
+const WB_KEY = 'misclaves.faceid';
+const rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function prfKey(secret) {
+  const raw = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: enc.encode('MisClaves huella v1') },
+    raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+const WebBio = {
+  can: false,
+  bioAvailable() { return this.can; },
+  bioEnabled() { return !!localStorage.getItem(WB_KEY); },
+  bioDisable() { localStorage.removeItem(WB_KEY); },
+  async prf(id, salt) {
+    const a = await navigator.credentials.get({ publicKey: {
+      challenge: rnd(32), allowCredentials: [{ type: 'public-key', id }], userVerification: 'required', timeout: 60000,
+      extensions: { prf: { eval: { first: salt } } } } });
+    const r = a.getClientExtensionResults().prf;
+    if (!r || !r.results || !r.results.first) throw new Error('Este teléfono no entregó la llave.');
+    return r.results.first;
+  },
+  async bioEnable(pw, check) {
+    const done = (ok, m) => window.onBioEnabled && window.onBioEnabled(ok, m);
+    try {
+      const salt = rnd(32);
+      const cred = await navigator.credentials.create({ publicKey: {
+        rp: { name: 'Mis Claves' },
+        user: { id: rnd(16), name: 'Mis Claves', displayName: 'Mis Claves' },
+        challenge: rnd(32),
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
+        timeout: 60000, extensions: { prf: { eval: { first: salt } } } } });
+      const ext = cred.getClientExtensionResults().prf || {};
+      if (!ext.enabled && !(ext.results && ext.results.first))
+        return done(false, 'Este teléfono no permite usar ' + bioName() + ' en la app (en iPhone se necesita iOS 18 o más nuevo).');
+      if (!(await check)) return done(false, 'La clave maestra no es correcta.');
+      const id = new Uint8Array(cred.rawId);
+      const secret = (ext.results && ext.results.first) || await this.prf(id, salt);
+      const k = await prfKey(secret), iv = rnd(12);
+      const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode(pw));
+      localStorage.setItem(WB_KEY, JSON.stringify({ id: b64(id), salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
+      done(true, '');
+    } catch (e) {
+      done(false, e && e.name === 'NotAllowedError' ? 'cancel' : 'No se pudo activar: ' + (e && e.message || e));
+    }
+  },
+  async bioUnlock() {
+    const s = JSON.parse(localStorage.getItem(WB_KEY) || 'null');
+    if (!s) return window.onBioError('off');
+    try {
+      const k = await prfKey(await this.prf(unb64(s.id), unb64(s.salt)));
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(s.iv) }, k, unb64(s.ct));
+      window.onBioResult(dec.decode(pt));
+    } catch (e) {
+      window.onBioError(e && e.name === 'NotAllowedError' ? 'cancel' : 'No se pudo usar ' + bioName() + '. Entre con su clave maestra.');
+    }
+  }
+};
+const BIO = (window.AndroidApp && AndroidApp.bioAvailable) ? AndroidApp : WebBio;
+const bioName = () => BIO === WebBio && isIOS ? 'Face ID' : 'huella';
+const bioCan = () => { try { return !!BIO.bioAvailable(); } catch { return false; } };
+const bioOn = () => { try { return !!BIO.bioEnabled(); } catch { return false; } };
+let bioAsked = false;   // pedirla una sola vez cada vez que se bloquea
+let offerPw = null;     // solo en memoria, mientras se muestra la oferta de activarla
+function bioTexts() {
+  const n = bioName(), icon = n === 'Face ID' ? '🙂' : '👆';
+  $('l-bio').textContent = icon + ' Entrar con ' + n;
+  $('m-bio-title').textContent = 'Entrar con ' + n;
+  $('m-bio-on').textContent = icon + ' Activar ' + n;
+  $('m-bio-off').textContent = 'Desactivar ' + n;
+  $('bio-offer-txt').textContent = '¿Quiere entrar con ' + n + ' la próxima vez, sin escribir la clave maestra?';
+  $('bio-offer-yes').textContent = icon + ' Sí, activar ' + n;
+}
+function bioAsk() {
+  if (!bioOn() || key || document.hidden) return;
+  bioAsked = true; $('l-msg').textContent = '';
+  BIO.bioUnlock();
+}
+window.onBioResult = async (pw) => {
+  try { await unlockWith(pw); }
+  catch { // la clave guardada ya no sirve (p. ej. se cambió)
+    BIO.bioDisable(); $('l-bio').classList.add('hidden');
+    $('l-msg').textContent = 'Entre con su clave maestra y vuelva a activar ' + bioName() + ' en Opciones.';
+  }
+};
+window.onBioError = (m) => {
+  if (m === 'cancel' || m === 'off') return;
+  if (m === 'invalid') {
+    $('l-bio').classList.add('hidden');
+    $('l-msg').textContent = 'Por seguridad la huella se desactivó (se registró una huella nueva en el celular). Entre con su clave maestra y actívela otra vez en Opciones.';
+  } else $('l-msg').textContent = m;
+};
+$('l-bio').addEventListener('click', bioAsk);
+// check: promesa que dice si la clave maestra es correcta (se resuelve mientras se pide Face ID).
+async function bioEnable(pw, msgEl, check) {
+  window.onBioEnabled = (ok, m) => {
+    if (ok) { localStorage.removeItem(BIO_NO); hideOffer(); toast(bioName() + ' activado ✔'); }
+    else if (m !== 'cancel' && msgEl) { msgEl.className = 'msg err'; msgEl.textContent = m; }
+    if (!$('v-menu').classList.contains('hidden')) renderMenu();
+  };
+  check = check || Promise.resolve(true);
+  if (BIO === WebBio) return WebBio.bioEnable(pw, check); // debe arrancar ya, dentro del toque
+  if (!(await check)) return window.onBioEnabled(false, 'La clave maestra no es correcta.');
+  BIO.bioEnable(pw);
+}
+function hideOffer() { offerPw = null; $('bio-offer').classList.add('hidden'); $('bio-offer-msg').textContent = ''; }
+function offerBio(pw) {
+  if (!bioCan() || bioOn() || localStorage.getItem(BIO_NO)) return;
+  offerPw = pw; bioTexts(); $('bio-offer').classList.remove('hidden');
+}
+$('bio-offer-yes').addEventListener('click', () => { if (offerPw) bioEnable(offerPw, $('bio-offer-msg')); });
+$('bio-offer-no').addEventListener('click', () => { localStorage.setItem(BIO_NO, '1'); hideOffer(); toast('Puede activarlo luego en Opciones'); });
+(async () => { // ¿el teléfono tiene Face ID / Touch ID / huella utilizable por la web?
+  if (BIO !== WebBio) return;
+  try {
+    if (!window.PublicKeyCredential || !(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return;
+    let prf = true;
+    if (PublicKeyCredential.getClientCapabilities) {
+      const c = await PublicKeyCredential.getClientCapabilities();
+      if (c && 'extension:prf' in c) prf = !!c['extension:prf'];
+    }
+    WebBio.can = prf;
+  } catch {}
+})();
 onEnter($('l-pw'), $('l-go'));
 $('l-hint-btn').addEventListener('click', () => {
   const h = (readBlob() || {}).hint;
@@ -342,6 +495,10 @@ function lock() {
   ['e-name', 'e-user', 'e-pass', 'e-notes', 'c-old', 'c-new1', 'c-new2', 'i-pw'].forEach(i => $(i).value = '');
   $('l-hint').classList.add('hidden'); $('l-msg').textContent = '';
   show(readBlob() ? 'lock' : 'setup');
+  hideOffer(); bioTexts();
+  $('l-bio').classList.toggle('hidden', !bioOn());
+  bioAsked = false;
+  if (readBlob()) setTimeout(bioAsk, 300);
 }
 $('btn-lock').addEventListener('click', lock);
 
@@ -443,6 +600,15 @@ $('e-save').addEventListener('click', async () => {
 
 /* ---------------- Opciones ---------------- */
 function renderMenu() {
+  bioTexts();
+  const can = bioCan(), on = bioOn();
+  $('m-bio-card').classList.toggle('hidden', !can && !on);
+  $('m-bio-state').textContent = on
+    ? 'Activado: la app se abre con ' + bioName() + '. La clave maestra sigue sirviendo siempre.'
+    : 'Abra la app con ' + bioName() + ' en vez de escribir la clave maestra.';
+  $('m-bio-form').classList.toggle('hidden', on);
+  $('m-bio-off').classList.toggle('hidden', !on);
+  $('m-bio-pw').value = '';
   const last = localStorage.getItem(BACKUP_KEY);
   $('m-last').textContent = last
     ? 'Última copia: ' + new Date(+last).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -452,6 +618,15 @@ $('m-export').addEventListener('click', async () => {
   const blob = readBlob(); // ya está cifrada con la clave maestra
   const d = new Date(), pad = (n) => String(n).padStart(2, '0');
   const name = `mis-claves-copia-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  if (window.AndroidApp) {
+    // Dentro del APK: Android abre su ventana para elegir dónde guardar el archivo.
+    window.onBackupSaved = (ok) => {
+      if (ok) { localStorage.setItem(BACKUP_KEY, String(Date.now())); renderMenu(); toast('Copia guardada ✔'); }
+      else toast('No se guardó la copia');
+    };
+    AndroidApp.saveBackup(name, JSON.stringify(blob));
+    return;
+  }
   const file = new File([JSON.stringify(blob)], name, { type: 'application/json' });
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -462,6 +637,15 @@ $('m-export').addEventListener('click', async () => {
     }
     localStorage.setItem(BACKUP_KEY, String(Date.now())); renderMenu(); toast('Copia lista ✔');
   } catch (e) { if (e.name !== 'AbortError') toast('No se pudo hacer la copia'); }
+});
+$('m-bio-on').addEventListener('click', async () => {
+  const m = $('m-bio-msg'); m.textContent = '';
+  const pw = $('m-bio-pw').value;
+  const check = openBlob(readBlob(), pw).then(() => true, () => false);
+  bioEnable(pw, m, check); $('m-bio-pw').value = '';
+});
+$('m-bio-off').addEventListener('click', () => {
+  BIO.bioDisable(); localStorage.setItem(BIO_NO, '1'); renderMenu(); toast(bioName() + ' desactivado');
 });
 $('m-import').addEventListener('click', () => { importFrom = 'menu'; show('import'); });
 $('l-import').addEventListener('click', () => { importFrom = 'lock'; show('import'); });
@@ -477,8 +661,11 @@ $('i-go').addEventListener('click', async () => {
     const r = await openBlob(blob, $('i-pw').value);
     if (readBlob() && !confirm('Se van a reemplazar las claves de esta app por las de la copia (' + r.data.entries.length + ' claves). ¿Continuar?')) return;
     localStorage.setItem(STORE_KEY, JSON.stringify(blob));
+    const pw = $('i-pw').value;
     key = r.k; vault = r.data; $('i-pw').value = ''; $('i-file').value = '';
     show('list'); toast('Copia recuperada ✔');
+    if (bioOn()) BIO.bioDisable(); // la clave maestra ahora es la de la copia
+    localStorage.removeItem(BIO_NO); offerBio(pw);
   } catch { msg.textContent = 'La clave maestra no corresponde a esa copia.'; }
   finally { busy($('i-go'), false); }
 });
@@ -499,8 +686,11 @@ $('c-go').addEventListener('click', async () => {
     const k = await deriveKey(n1, salt, ITER);
     localStorage.setItem(STORE_KEY, JSON.stringify(await sealWith(k, salt, ITER, $('c-hint').value.trim(), vault)));
     key = k; ['c-old', 'c-new1', 'c-new2'].forEach(i => $(i).value = '');
+    const hadBio = bioOn();
+    if (hadBio) BIO.bioDisable(); // la huella tenía guardada la clave vieja
     show('menu'); toast('Clave maestra cambiada ✔');
     alert('Listo. Recuerde: las copias de seguridad viejas se siguen abriendo con la clave anterior. Haga una copia nueva.');
+    if (hadBio) { localStorage.removeItem(BIO_NO); offerBio(n1); show('list'); }
   } finally { busy($('c-go'), false); }
 });
 
@@ -511,8 +701,19 @@ function resetIdle() { clearTimeout(idleT); if (key) idleT = setTimeout(lock, ID
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = Date.now();
   else if (key && hiddenAt && Date.now() - hiddenAt > HIDDEN_MS) lock();
+  else if (!key && !bioAsked && !$('v-lock').classList.contains('hidden')) bioAsk();
   else resetIdle();
 });
+
+/* ---------------- Botón "atrás" de Android (lo llama el APK) ---------------- */
+window.appBack = function () {
+  const v = VIEWS.find(n => !$('v-' + n).classList.contains('hidden'));
+  if (v === 'view' || v === 'menu') { show('list'); return true; }
+  if (v === 'edit') { $('e-back').click(); return true; }
+  if (v === 'change') { show('menu'); return true; }
+  if (v === 'import') { $('i-back').click(); return true; }
+  return false; // lista, bloqueo o bienvenida: salir de la app
+};
 
 /* ---------------- Almacenamiento duradero + modo sin internet ---------------- */
 function askPersistent() { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
