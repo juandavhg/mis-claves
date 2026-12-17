@@ -118,6 +118,7 @@
       <div id="l-hint" class="hint-box hidden"></div>
     </div>
     <p class="muted" style="text-align:center">¿Tiene una copia de seguridad de otro celular?<br><button id="l-import" class="back">Recuperar desde una copia</button></p>
+    <p class="muted" style="text-align:center;margin-top:18px;font-size:15px">¿Olvidó la clave maestra?<br><button id="l-export" class="back" style="font-size:15px">Sacar copia cifrada para recuperarla</button></p>
   </section>
 
   <!-- ============ LISTA ============ -->
@@ -614,14 +615,16 @@ function renderMenu() {
     ? 'Última copia: ' + new Date(+last).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
     : 'Todavía no ha hecho ninguna copia.';
 }
-$('m-export').addEventListener('click', async () => {
-  const blob = readBlob(); // ya está cifrada con la clave maestra
+// Exporta el archivo YA cifrado. No necesita la clave maestra: por eso también
+// sirve en la pantalla de bloqueo cuando se olvidó la clave (para recuperarla aparte).
+async function doExport() {
+  const blob = readBlob();
+  if (!blob) { toast('Todavía no hay nada guardado'); return; }
   const d = new Date(), pad = (n) => String(n).padStart(2, '0');
   const name = `mis-claves-copia-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
   if (window.AndroidApp) {
-    // Dentro del APK: Android abre su ventana para elegir dónde guardar el archivo.
     window.onBackupSaved = (ok) => {
-      if (ok) { localStorage.setItem(BACKUP_KEY, String(Date.now())); renderMenu(); toast('Copia guardada ✔'); }
+      if (ok) { localStorage.setItem(BACKUP_KEY, String(Date.now())); if (!$('v-menu').classList.contains('hidden')) renderMenu(); toast('Copia guardada ✔'); }
       else toast('No se guardó la copia');
     };
     AndroidApp.saveBackup(name, JSON.stringify(blob));
@@ -635,9 +638,11 @@ $('m-export').addEventListener('click', async () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     }
-    localStorage.setItem(BACKUP_KEY, String(Date.now())); renderMenu(); toast('Copia lista ✔');
+    localStorage.setItem(BACKUP_KEY, String(Date.now())); if (!$('v-menu').classList.contains('hidden')) renderMenu(); toast('Copia lista ✔');
   } catch (e) { if (e.name !== 'AbortError') toast('No se pudo hacer la copia'); }
-});
+}
+$('m-export').addEventListener('click', doExport);
+$('l-export').addEventListener('click', doExport);
 $('m-bio-on').addEventListener('click', async () => {
   const m = $('m-bio-msg'); m.textContent = '';
   const pw = $('m-bio-pw').value;
